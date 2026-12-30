@@ -39,6 +39,7 @@ def run_cli(argv: list[str]) -> int:
     options = core.ScanOptions(
         ignore_cross_drive=bool(settings["ignore_cross_drive"]),
         ignore_mirror=bool(settings["ignore_mirror"]),
+        ignore_internal_windows=bool(settings["ignore_internal_windows"]),
     )
     result = core.scan_roots(args.scan, options=options)
     findings = [
@@ -62,6 +63,8 @@ def run_cli(argv: list[str]) -> int:
             "ignore_cross_drive": options.ignore_cross_drive,
             "ignore_mirror": options.ignore_mirror,
             "mirror_path": options.mirror_path if options.ignore_mirror else None,
+            "ignore_internal_windows": options.ignore_internal_windows,
+            "internal_windows_paths": list(options.internal_windows_paths) if options.ignore_internal_windows else [],
         },
         "stats": dataclasses.asdict(result.stats),
         "findings": findings,

@@ -453,6 +453,41 @@ class LinkAndScanTests(unittest.TestCase):
         self.assertEqual(direct.stats.ignored, 1)
         self.assertEqual(direct.stats.files_checked, 0)
 
+    def test_internal_windows_rule_prunes_folders_and_filters_targets(self):
+        fixture = self.fixture
+        sxs = fixture.mkdir("win-sxs")
+        containers = fixture.mkdir("containers")
+        inside = fixture.write(
+            r"win-sxs\inside.lnk",
+            build_lnk(core.HAS_LINK_INFO, linkinfo=_make_linkinfo(local_base=os.path.join(sxs, "gone.dll"))),
+        )
+        targets_sxs = fixture.write(
+            "targets-sxs.lnk",
+            build_lnk(core.HAS_LINK_INFO, linkinfo=_make_linkinfo(local_base=os.path.join(sxs, "other-gone.dll"))),
+        )
+        targets_containers = fixture.write(
+            "targets-containers.lnk",
+            build_lnk(core.HAS_LINK_INFO, linkinfo=_make_linkinfo(local_base=os.path.join(containers, "gone.vhdx"))),
+        )
+        normal = fixture.write(
+            "normal.lnk",
+            build_lnk(core.HAS_LINK_INFO, linkinfo=_make_linkinfo(local_base=os.path.join(fixture.path, "gone.txt"))),
+        )
+
+        base = core.scan_roots([fixture.path])
+        self.assertEqual({f.path for f in base.findings}, {inside, targets_sxs, targets_containers, normal})
+
+        opts = core.ScanOptions(ignore_internal_windows=True, internal_windows_paths=(sxs, containers))
+        filtered = core.scan_roots([fixture.path], options=opts)
+        self.assertEqual([f.path for f in filtered.findings], [normal])
+        self.assertEqual(filtered.stats.ignored, 4)  # 2 pruned dirs + 2 target findings
+        self.assertEqual(filtered.stats.shortcuts_checked, 3)  # inside.lnk never reached
+
+        direct = core.scan_roots([sxs], options=opts)
+        self.assertEqual(direct.findings, [])
+        self.assertEqual(direct.stats.ignored, 1)
+        self.assertEqual(direct.stats.files_checked, 0)
+
     def test_normalize_roots_collapses_nested_and_duplicates(self):
         sub = os.path.join(self.fixture.path, "sub")
         os.mkdir(sub)
@@ -505,11 +540,15 @@ class ConfigTests(unittest.TestCase):
     def test_defaults_are_on_and_no_disk_io_helpers_exist(self):
         self.assertEqual(
             config.DEFAULT_SETTINGS,
-            {"ignore_cross_drive": True, "ignore_mirror": True},
+            {"ignore_cross_drive": True, "ignore_mirror": True, "ignore_internal_windows": True},
         )
         self.assertEqual(
             config.DEFAULT_MIRROR_PATH,
             r"D:\GoogleDrive\Clementine-Dev\@ Programs Shortcuts Mirror (Saved State)",
+        )
+        self.assertEqual(
+            config.DEFAULT_INTERNAL_WINDOWS_PATHS,
+            (r"C:\ProgramData\Microsoft\Windows\Containers", r"C:\Windows\WinSxS"),
         )
         for name in ("load_settings", "save_settings", "settings_file"):
             self.assertFalse(hasattr(config, name), f"disk settings helper still exists: {name}")

@@ -783,6 +783,14 @@ class Orphans66App:
                     "and ignore findings pointing into it.",
         )
         self.rule_mirror_chip.pack(side="left")
+        self.rule_internal_chip = ToggleChip(
+            self.rules_frame, "Ignore internal Windows links",
+            selected=bool(self.settings.get("ignore_internal_windows", True)),
+            command=self._on_rule_changed, font=self.f["small_bold"], bg=PAPER,
+            tooltip="Skip C:\\ProgramData\\Microsoft\\Windows\\Containers and C:\\Windows\\WinSxS, "
+                    "and ignore findings pointing inside them.",
+        )
+        self.rule_internal_chip.pack(side="left", padx=(8, 0))
 
         # Action row ------------------------------------------------------
         action = tk.Frame(outer, bg=CREAM)
@@ -1029,6 +1037,7 @@ class Orphans66App:
     def _on_rule_changed(self, _selected=None):
         self.settings["ignore_cross_drive"] = bool(self.rule_cross_chip.selected)
         self.settings["ignore_mirror"] = bool(self.rule_mirror_chip.selected)
+        self.settings["ignore_internal_windows"] = bool(self.rule_internal_chip.selected)
         if self._scanning:
             self.status_var.set("Rule changed — it will apply to the next scan.")
         elif self._has_scanned:
@@ -1091,6 +1100,7 @@ class Orphans66App:
             ignore_cross_drive=bool(self.rule_cross_chip.selected),
             ignore_mirror=bool(self.rule_mirror_chip.selected),
             mirror_path=config.DEFAULT_MIRROR_PATH,
+            ignore_internal_windows=bool(self.rule_internal_chip.selected),
         )
         self._worker = threading.Thread(
             target=self._worker_run, args=(roots, gen, cancel, options), daemon=True,

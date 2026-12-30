@@ -80,6 +80,8 @@ class UiFlowTests(unittest.TestCase):
         self.assertEqual(app.f["tree"].cget("size"), 9)
         self.assertTrue(app.rule_cross_chip.selected)
         self.assertTrue(app.rule_mirror_chip.selected)
+        self.assertTrue(app.rule_internal_chip.selected)
+        self.assertEqual(app.rule_internal_chip._text, "Ignore internal Windows links")
         self.assertNotIn("1 ignored", app.status_var.get())
 
     def test_chip_toggling(self):
@@ -101,13 +103,18 @@ class UiFlowTests(unittest.TestCase):
         self.assertNotIn("_settings_path", app.__dict__)
         self.assertTrue(app.rule_cross_chip.selected)
         self.assertTrue(app.rule_mirror_chip.selected)
+        self.assertTrue(app.rule_internal_chip.selected)
         app.rule_mirror_chip._toggle()
+        app.rule_internal_chip._toggle()
         self.assertFalse(app.rule_mirror_chip.selected)
+        self.assertFalse(app.rule_internal_chip.selected)
         self.assertTrue(app.rule_cross_chip.selected)
         self.assertFalse(app.settings["ignore_mirror"])
+        self.assertFalse(app.settings["ignore_internal_windows"])
         self.assertTrue(config.DEFAULT_SETTINGS["ignore_mirror"])
+        self.assertTrue(config.DEFAULT_SETTINGS["ignore_internal_windows"])
 
-        # A brand-new app starts with both rules ON again: nothing was persisted.
+        # A brand-new app starts with all rules ON again: nothing was persisted.
         app._on_close()
         self.root = tk.Tk()
         self.root.withdraw()
@@ -115,6 +122,7 @@ class UiFlowTests(unittest.TestCase):
         self.root.update()
         self.assertTrue(self.app.rule_mirror_chip.selected)
         self.assertTrue(self.app.rule_cross_chip.selected)
+        self.assertTrue(self.app.rule_internal_chip.selected)
 
     def test_open_folder_uses_valid_explorer_select_quoting(self):
         fixture = _Fixture("ui-open")

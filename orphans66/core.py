@@ -34,7 +34,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field, replace
 from typing import Callable, Iterable, Iterable as _Iterable
 
-from .config import DEFAULT_MIRROR_PATH
+from .config import DEFAULT_INTERNAL_WINDOWS_PATHS, DEFAULT_MIRROR_PATH
 
 # --------------------------------------------------------------------------
 # Constants
@@ -121,6 +121,8 @@ class ScanOptions:
     ignore_cross_drive: bool = False
     ignore_mirror: bool = False
     mirror_path: str = DEFAULT_MIRROR_PATH
+    ignore_internal_windows: bool = False
+    internal_windows_paths: tuple[str, ...] = DEFAULT_INTERNAL_WINDOWS_PATHS
 
 
 @dataclass
@@ -765,12 +767,12 @@ def is_cross_drive(link_path: str, target: str) -> bool:
     return link_drive.lower() != target_drive.lower()
 
 
-def _should_ignore_finding(finding: Finding, options: ScanOptions, mirror_norm: str) -> bool:
-    if options.ignore_mirror and mirror_norm:
-        if _same_or_under(finding.path, mirror_norm):
+def _should_ignore_finding(finding: Finding, options: ScanOptions, ignore_norms: tuple[str, ...]) -> bool:
+    if ignore_norms:
+        if any(_same_or_under(finding.path, root) for root in ignore_norms):
             return True
         resolved = _local_target_from(finding.path, finding.target)
-        if resolved and _same_or_under(resolved, mirror_norm):
+        if resolved and any(_same_or_under(resolved, root) for root in ignore_norms):
             return True
     if options.ignore_cross_drive and is_cross_drive(finding.path, finding.target):
         return True
@@ -783,7 +785,7 @@ def _iter_scan(
     cancellation,
     on_finding: Callable[[Finding], None],
     on_progress: Callable[[ScanStats, str], None] | None,
-    mirror_norm: str = "",
+    ignore_norms: tuple[str, ...] = (),
 ):
     last_tick = 0.0
     counter = 0
@@ -793,7 +795,7 @@ def _iter_scan(
             if cancellation is not None and cancellation.is_set():
                 return
             current = stack.pop()
-            if mirror_norm and _same_or_under(current, mirror_norm):
+            if ignore_norms and any(_same_or_under(current, root_norm) for root_norm in ignore_norms):
                 stats.ignored += 1
                 continue
             try:
@@ -896,19 +898,25 @@ def scan_roots(
     stats = ScanStats()
     findings: list[Finding] = []
     cancelled = False
-    mirror_norm = ""
+    ignore_norms: list[str] = []
     if options.ignore_mirror and options.mirror_path:
-        mirror_norm = _norm_compare(options.mirror_path)
+        ignore_norms.append(_norm_compare(options.mirror_path))
+    if options.ignore_internal_windows:
+        for internal_path in options.internal_windows_paths:
+            if internal_path:
+                ignore_norms.append(_norm_compare(internal_path))
+    ignore_norms = list(dict.fromkeys(ignore_norms))
+    ignore_tuple = tuple(ignore_norms)
 
     def handle(finding: Finding) -> None:
-        if _should_ignore_finding(finding, options, mirror_norm):
+        if _should_ignore_finding(finding, options, ignore_tuple):
             stats.ignored += 1
             return
         findings.append(finding)
         if on_finding is not None:
             on_finding(finding)
 
-    _iter_scan(normalized, stats, cancel, handle, on_progress, mirror_norm)
+    _iter_scan(normalized, stats, cancel, handle, on_progress, ignore_tuple)
     if cancel is not None and cancel.is_set():
         cancelled = True
     return ScanResult(
