@@ -14,16 +14,16 @@ Orphans66 is a cute, minimalist Windows GUI that scans your drives (or selected 
 
 ## Download
 
-- **Direct exe (v1.1.1):** <https://github.com/rsoyxihnark/Orphans66/releases/download/v1.1.1/Orphans66.exe>
+- **Direct exe (v1.1.2):** <https://github.com/rsoyxihnark/Orphans66/releases/download/v1.1.2/Orphans66.exe>
 - **Releases page:** <https://github.com/rsoyxihnark/Orphans66/releases/latest>
 - **Repository:** <https://github.com/rsoyxihnark/Orphans66>
 
 | | |
 | --- | --- |
 | File | `Orphans66.exe` (single file, portable) |
-| Size | 12,973,590 bytes (~12.4 MB) |
-| Version | 1.1.1 |
-| SHA-256 | `EBA8710F0532C324098AA3D42C715C5CFA763701025DD28127E846518CEC2B71` |
+| Size | 12,974,230 bytes (~12.4 MB) |
+| Version | 1.1.2 |
+| SHA-256 | `BC84CBC324BAFC71A2A0928119A0F997A3591A5A035494A7F8B18BF688E2C975` |
 | Requires | Windows 10/11 x64. No Python, no runtime, no extra files. |
 
 The exe is unsigned, so Windows SmartScreen may show a "Windows protected your PC" prompt on first run; use **More info → Run anyway** if you trust this repository.
@@ -79,6 +79,7 @@ Changing a chip applies to the next scan; the status bar tells you when to resca
 
 Double-click **`Orphans66.exe`** anywhere — USB stick, Desktop, a scratch folder. It needs no companion files.
 
+- **Titlebar:** shows the app version — `Orphans66 v1.1.2 — a state-run orphanage for broken shortcuts`.
 - **LOOK IN:** check/uncheck detected fixed drives, or **+ Add folder…**. Nested/duplicate roots collapse automatically.
 - **ALSO IGNORE:** `Ignore cross-drive`, `Ignore shortcut mirror saved state`, `Ignore internal Windows links` (all ON each launch).
 - **Scan for orphans** (**F5**): live results stream in; **Stop scanning** (**Esc** / **F5**) keeps partial results. **Ctrl+F** focuses the filter.
@@ -105,13 +106,14 @@ Orphans66.exe --scan C:/ --scan D:/ --json full.json --csv full.csv
 
 ---
 
-## Verified (v1.1.1, 2026-12-30)
+## Verified (v1.1.2, 2026-12-30)
 
 - **Tests:** `35/35` pass — 29 core tests + 6 withdrawn-window UI flow tests.
 - **`.lnk` parser vs Windows `WScript.Shell`:** `94/94` real shortcut targets matched.
+- **Titlebar:** `Orphans66 v1.1.2 — a state-run orphanage for broken shortcuts`, verified both in the UI test and in the real window of the packaged exe on a hidden desktop.
 - **Single-file exe copied alone to an isolated Temp folder, full `C:\` + `D:\` scan (non-elevated, all rules ON):**
-  - **10 orphans** (all missing-target shortcuts) in **242,825 files** across 32,531 folders in **3.34 s**.
-  - 317 shortcuts checked, 363 reference files checked, 62 links checked.
+  - **11 orphans** (all missing-target shortcuts) in **241,468 files** across 32,239 folders in **3.66 s**.
+  - 315 shortcuts checked, 363 reference files checked, 62 links checked.
   - 113 places skipped (access), 33 shell-only shortcuts unchecked, **33 ignored** (1 mirror folder + 2 internal Windows folders + 30 cross-drive candidates).
   - Attached repro `D:\+ Repository\wushowhide hide windows update.diagcab.lnk` still found (`Target not found` — same `D:` drive).
   - **0** findings inside/targeting the shortcut mirror saved state; **0** findings inside `WinSxS` / `Containers`; **0** cross-drive findings.
@@ -120,11 +122,12 @@ Orphans66.exe --scan C:/ --scan D:/ --json full.json --csv full.csv
   - `C:\Windows\WinSxS` → **0 orphans, 0 files, 1 ignored**;
   - `C:\ProgramData\Microsoft\Windows\Containers` → **0 orphans, 0 files, 1 ignored**.
 - **Progress vs previous builds:**
+  - v1.1.1 verified run: 10 orphans / 242,825 files / 3.34 s — v1.1.2 differs only by the versioned titlebar; the small count delta is normal machine drift between scans.
   - v1.1.0 (no internal-Windows rule): 32 orphans / 411,489 files / 16.98 s — 22 of those orphans and ~168k files were Windows-internal (WinSxS).
   - v1.0 baseline (rules off): 135 orphans / 406,541 files / 22.98 s.
 - **Portability:** copied only `Orphans66.exe` to a clean isolated folder; CLI scans and GUI launch worked with no `app\` folder and no Python dependency.
 - **No trace after exit:** no `%APPDATA%\Orphans66`, no new `_MEI*` temp leftovers, no files created next to the exe besides explicit outputs; no registry or log writes in code.
-- **GUI:** hidden-desktop launch of the single-file exe showed the main window and exited 0 after `WM_CLOSE`.
+- **GUI:** hidden-desktop launch of the single-file exe showed the main window with `v1.1.2` in its title and exited 0 after `WM_CLOSE`.
 - **Default order & rows:** `Location ↓`, 28 px row height, 9 pt tree font; verified in UI tests and hidden-desktop screenshots.
 - **Temp hygiene:** all temporary scripts/test fixtures created during development were removed; source tree has no `__pycache__` / `.pyc`.
 
@@ -149,7 +152,7 @@ Orphans66/
 ├─ assets/                    # logo, icon, empty-state illustration
 ├─ docs/preview.png           # UI preview used above
 ├─ orphans66/
-│  ├─ __init__.py             # name, tagline, version 1.1.1
+│  ├─ __init__.py             # name, tagline, version 1.1.2
 │  ├─ __main__.py             # python -m orphans66
 │  ├─ app.py                  # GUI/CLI entry routing
 │  ├─ config.py               # in-memory default rules only (no disk I/O)
@@ -185,7 +188,7 @@ $env:PYTHONDONTWRITEBYTECODE = '1'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\build_dist.ps1
 ```
 
-The build script prints the final size and SHA-256. PyInstaller `6.22.3` built the v1.1.1 exe above.
+The build script prints the final size and SHA-256. PyInstaller `6.22.3` built the v1.1.2 exe above.
 
 ### Notes / limits
 

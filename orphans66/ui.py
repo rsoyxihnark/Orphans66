@@ -654,7 +654,7 @@ class Orphans66App:
             self.f[name] = tkfont.Font(self.root, family=family, size=size, weight=weight)
 
     def _setup_root(self):
-        self.root.title(f"{APP_NAME} — a state-run orphanage for broken shortcuts")
+        self.root.title(f"{APP_NAME} v{__version__} — a state-run orphanage for broken shortcuts")
         self.root.configure(bg=CREAM)
         w, h = 1060, 840
         sw = self.root.winfo_screenwidth()

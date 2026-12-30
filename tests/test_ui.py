@@ -15,7 +15,7 @@ PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT not in sys.path:
     sys.path.insert(0, PROJECT)
 
-from orphans66 import config, core
+from orphans66 import __version__, config, core
 from orphans66.ui import Orphans66App, explorer_select_command
 from test_core import _Fixture, _make_linkinfo, build_lnk
 
@@ -71,6 +71,11 @@ class UiFlowTests(unittest.TestCase):
         for btn in (app.open_btn, app.copy_path_btn, app.copy_target_btn):
             self.assertFalse(btn._enabled)
         self.assertTrue(self.root.winfo_exists())
+        self.assertEqual(
+            self.root.title(),
+            f"Orphans66 v{__version__} — a state-run orphanage for broken shortcuts",
+        )
+        self.assertIn("v1.1.2", self.root.title())
 
         # New home-page defaults
         self.assertEqual(app._sort_key, "folder")
