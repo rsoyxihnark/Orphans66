@@ -1,0 +1,18 @@
+# build outputs / local artifacts (never part of the repo)
+build/
+dist/
+release/
+launcher/
+*.spec
+
+# python caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# os junk
+Thumbs.db
+desktop.ini
