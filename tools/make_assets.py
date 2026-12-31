@@ -1,7 +1,8 @@
 """Generate Orphans66's tiny flat illustrations (deterministic, Pillow only).
 
 Run: python -B tools/make_assets.py
-Outputs: assets/logo.png, assets/empty.png, assets/orphans66.ico
+Outputs: assets/logo.png, assets/logo-56.png, assets/empty.png, assets/orphans66.ico,
+assets/arrow-up.png, assets/arrow-down.png
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ INK = (47, 42, 38, 255)
 PEACH = (250, 232, 220, 255)
 HONEY = (244, 205, 138, 255)
 WHITE = (255, 255, 255, 255)
+MUTED = (139, 126, 114, 255)
 
 
 def heart_points(cx: float, cy: float, size: float, steps: int = 120) -> list[tuple[float, float]]:
@@ -137,12 +139,30 @@ def render_empty(w: int = 300, h: int = 186) -> Image.Image:
     return img.resize((w, h), Image.LANCZOS)
 
 
+def render_arrow(direction: str, width: int = 13, height: int = 10, gap: int = 4) -> Image.Image:
+    """Solid sort-indicator triangle, with a transparent gap on its left."""
+
+    s = 8
+    img = Image.new("RGBA", ((width + gap) * s, height * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    gx = gap * s
+    ww = width * s
+    if direction == "down":
+        pts = [(gx, 0), (gx + ww, 0), (gx + ww / 2, height * s)]
+    else:
+        pts = [(gx + ww / 2, 0), (gx + ww, height * s), (gx, height * s)]
+    d.polygon(pts, fill=MUTED)
+    return img.resize((width + gap, height), Image.LANCZOS)
+
+
 def main() -> None:
     os.makedirs(ASSETS, exist_ok=True)
     logo_256 = render_logo(256)
     logo_256.save(os.path.join(ASSETS, "logo.png"))
     render_logo(56).save(os.path.join(ASSETS, "logo-56.png"))
     render_empty().save(os.path.join(ASSETS, "empty.png"))
+    render_arrow("up").save(os.path.join(ASSETS, "arrow-up.png"))
+    render_arrow("down").save(os.path.join(ASSETS, "arrow-down.png"))
     ico_sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
     logo_256.save(
         os.path.join(ASSETS, "orphans66.ico"),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import math
 import os
 import queue
@@ -152,10 +153,56 @@ def plural(count: int, singular: str, plural_word: str | None = None) -> str:
 
 
 def explorer_select_command(path: str) -> str:
-    """Explorer requires /select, unquoted and only the path quoted."""
+    """Fallback: Explorer requires /select, unquoted and only the path quoted."""
 
     explorer = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "explorer.exe")
     return f'"{explorer}" /select,"{path}"'
+
+
+_RPC_E_CHANGED_MODE = -2147417850  # 0x80010106
+
+
+def reveal_in_explorer(path: str) -> bool:
+    """Open the containing folder with the file selected, focused and in view.
+
+    explorer.exe /select,"..." can highlight an item without focusing or scrolling
+    it into view, so use the shell API instead. Returns False when the caller
+    should fall back to explorer_select_command().
+    """
+
+    try:
+        ole32 = ctypes.windll.ole32
+        shell32 = ctypes.windll.shell32
+        ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        ole32.CoInitializeEx.restype = ctypes.c_long
+        ole32.CoUninitialize.argtypes = []
+        ole32.CoUninitialize.restype = None
+        shell32.ILCreateFromPathW.argtypes = [ctypes.c_wchar_p]
+        shell32.ILCreateFromPathW.restype = ctypes.c_void_p
+        shell32.SHOpenFolderAndSelectItems.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_ulong,
+        ]
+        shell32.SHOpenFolderAndSelectItems.restype = ctypes.c_long
+        shell32.ILFree.argtypes = [ctypes.c_void_p]
+        shell32.ILFree.restype = None
+
+        hr = ole32.CoInitializeEx(None, 0x2)  # COINIT_APARTMENTTHREADED
+        if hr < 0 and hr != _RPC_E_CHANGED_MODE:
+            return False
+        release_com = hr >= 0
+        pidl = None
+        try:
+            pidl = shell32.ILCreateFromPathW(path)
+            if not pidl:
+                return False
+            return shell32.SHOpenFolderAndSelectItems(pidl, 0, None, 0) >= 0
+        finally:
+            if pidl:
+                shell32.ILFree(pidl)
+            if release_com:
+                ole32.CoUninitialize()
+    except Exception:
+        return False
 
 
 def fixed_drives() -> list[str]:
@@ -700,6 +747,20 @@ class Orphans66App:
             background=[("active", SOFT)],
             relief=[("active", "flat")],
         )
+        # Keep the sort arrow beside the label, but draw it as a pixel-sized image
+        # instead of an 8 pt Unicode glyph (which renders far too small).
+        style.layout(
+            "Orphans.Treeview.Heading",
+            [
+                ("Treeheading.cell", {"sticky": "nswe"}),
+                ("Treeheading.border", {"sticky": "nswe", "children": [
+                    ("Treeheading.padding", {"sticky": "nswe", "children": [
+                        ("Treeheading.text", {"side": "left", "sticky": "w"}),
+                        ("Treeheading.image", {"side": "left", "sticky": ""}),
+                    ]}),
+                ]}),
+            ],
+        )
         style.configure(
             "Orphans.Vertical.TScrollbar",
             troughcolor=PAPER, background="#D9CCBF", bordercolor=PAPER,
@@ -891,6 +952,9 @@ class Orphans66App:
 
         self.list_holder = tk.Frame(card, bg=PAPER)
         self.list_holder.pack(fill="both", expand=True)
+        self._arrow_up = tk.PhotoImage(file=resource_path("assets/arrow-up.png"))
+        self._arrow_down = tk.PhotoImage(file=resource_path("assets/arrow-down.png"))
+        self._refs.extend((self._arrow_up, self._arrow_down))
         tree_wrap = tk.Frame(self.list_holder, bg=PAPER)
         tree_wrap.pack(side="left", fill="both", expand=True, padx=(8, 0))
         self.tree = ttk.Treeview(
@@ -1279,10 +1343,10 @@ class Orphans66App:
 
     def _update_headings(self):
         for col, base in COLUMN_LABELS.items():
-            text = base
+            image = ""
             if col == self._sort_key:
-                text += " ↓" if self._sort_desc else " ↑"
-            self.tree.heading(col, text=text)
+                image = self._arrow_down if self._sort_desc else self._arrow_up
+            self.tree.heading(col, text=base, image=image)
 
     def _insert_tree_row(self, idx: int, finding: core.Finding):
         iid = f"f{idx}"
@@ -1419,7 +1483,8 @@ class Orphans66App:
         path = finding.path
         try:
             if os.path.exists(path):
-                subprocess.Popen(explorer_select_command(path))
+                if not reveal_in_explorer(path):
+                    subprocess.Popen(explorer_select_command(path))
             else:
                 parent = os.path.dirname(path)
                 if os.path.isdir(parent):

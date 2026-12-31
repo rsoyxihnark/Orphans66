@@ -7,6 +7,7 @@ import sys
 import time
 import tkinter as tk
 from tkinter import ttk
+import types
 import unittest
 from unittest import mock
 
@@ -16,7 +17,7 @@ if PROJECT not in sys.path:
     sys.path.insert(0, PROJECT)
 
 from orphans66 import __version__, config, core
-from orphans66.ui import Orphans66App, explorer_select_command
+from orphans66.ui import Orphans66App, explorer_select_command, reveal_in_explorer
 from test_core import _Fixture, _make_linkinfo, build_lnk
 
 
@@ -75,12 +76,16 @@ class UiFlowTests(unittest.TestCase):
             self.root.title(),
             f"Orphans66 v{__version__} — a state-run orphanage for broken shortcuts",
         )
-        self.assertIn("v1.1.2", self.root.title())
+        self.assertIn("v1.1.3", self.root.title())
 
         # New home-page defaults
         self.assertEqual(app._sort_key, "folder")
         self.assertTrue(app._sort_desc)
-        self.assertEqual(app.tree.heading("folder")["text"], "Location ↓")
+        self.assertEqual(app.tree.heading("folder")["text"], "Location")
+        self.assertEqual(app.tree.heading("folder")["image"], str(app._arrow_down))
+        self.assertEqual(app.tree.heading("name")["image"], "")
+        self.assertEqual((app._arrow_down.width(), app._arrow_down.height()), (17, 10))
+        self.assertEqual((app._arrow_up.width(), app._arrow_up.height()), (17, 10))
         self.assertEqual(int(ttk.Style(self.root).lookup("Orphans.Treeview", "rowheight")), 28)
         self.assertEqual(app.f["tree"].cget("size"), 9)
         self.assertTrue(app.rule_cross_chip.selected)
@@ -129,7 +134,7 @@ class UiFlowTests(unittest.TestCase):
         self.assertTrue(self.app.rule_cross_chip.selected)
         self.assertTrue(self.app.rule_internal_chip.selected)
 
-    def test_open_folder_uses_valid_explorer_select_quoting(self):
+    def test_open_folder_reveals_with_shell_and_falls_back_to_explorer_select(self):
         fixture = _Fixture("ui-open")
         try:
             fixture.mkdir("dir with spaces")
@@ -141,11 +146,64 @@ class UiFlowTests(unittest.TestCase):
             cmd = explorer_select_command(file_path)
             self.assertTrue(cmd.endswith(f'/select,"{file_path}"'), cmd)
             self.assertNotIn(f'"/select,{file_path}"', cmd)
-            with mock.patch("orphans66.ui.subprocess.Popen") as popen:
+            with mock.patch("orphans66.ui.reveal_in_explorer", return_value=True) as reveal, \
+                    mock.patch("orphans66.ui.subprocess.Popen") as popen:
+                app._open_selected_folder()
+                reveal.assert_called_once_with(file_path)
+                popen.assert_not_called()
+            with mock.patch("orphans66.ui.reveal_in_explorer", return_value=False), \
+                    mock.patch("orphans66.ui.subprocess.Popen") as popen:
                 app._open_selected_folder()
                 popen.assert_called_once_with(cmd)
         finally:
             fixture.destroy()
+
+    def test_reveal_in_explorer_calls_shell_api_and_cleans_up(self):
+        class FakeFunc:
+            def __init__(self, result):
+                self.argtypes = None
+                self.restype = None
+                self._result = result
+                self.calls = []
+
+            def __call__(self, *args):
+                self.calls.append(args)
+                return self._result
+
+        path = r"D:\some dir\file with spaces.lnk"
+
+        def run(hr_com, hr_open, pidl_value=12345):
+            ole32 = types.SimpleNamespace(
+                CoInitializeEx=FakeFunc(hr_com), CoUninitialize=FakeFunc(None),
+            )
+            shell32 = types.SimpleNamespace(
+                ILCreateFromPathW=FakeFunc(pidl_value),
+                SHOpenFolderAndSelectItems=FakeFunc(hr_open),
+                ILFree=FakeFunc(None),
+            )
+            with mock.patch("orphans66.ui.ctypes.windll", types.SimpleNamespace(ole32=ole32, shell32=shell32)):
+                result = reveal_in_explorer(path)
+            return result, ole32, shell32
+
+        result, ole32, shell32 = run(0, 0)
+        self.assertTrue(result)
+        self.assertEqual(ole32.CoInitializeEx.calls, [(None, 2)])
+        self.assertEqual(shell32.ILCreateFromPathW.calls, [(path,)])
+        self.assertEqual(shell32.SHOpenFolderAndSelectItems.calls, [(12345, 0, None, 0)])
+        self.assertEqual(shell32.ILFree.calls, [(12345,)])
+        self.assertEqual(ole32.CoUninitialize.calls, [()])
+
+        # Failure still frees the PIDL and balances CoInitializeEx (S_FALSE included).
+        result, ole32, shell32 = run(1, -2147467259, pidl_value=777)
+        self.assertFalse(result)
+        self.assertEqual(shell32.ILFree.calls, [(777,)])
+        self.assertEqual(ole32.CoUninitialize.calls, [()])
+
+        # Already-initialized MTA thread (RPC_E_CHANGED_MODE): proceed, don't uninitialize.
+        result, ole32, shell32 = run(-2147417850, 0)
+        self.assertTrue(result)
+        self.assertEqual(len(shell32.SHOpenFolderAndSelectItems.calls), 1)
+        self.assertEqual(ole32.CoUninitialize.calls, [])
 
     def test_full_scan_flow_rules_and_filters(self):
         fixture = _Fixture("ui-flow")
@@ -263,10 +321,14 @@ class UiFlowTests(unittest.TestCase):
             app._on_heading("name")  # new column -> ascending
             self.assertEqual(app._sort_key, "name")
             self.assertFalse(app._sort_desc)
+            self.assertEqual(app.tree.heading("name")["text"], "Name")
+            self.assertEqual(app.tree.heading("name")["image"], str(app._arrow_up))
+            self.assertEqual(app.tree.heading("folder")["image"], "")
             first_iid = app.tree.get_children()[0]
             self.assertEqual(app.findings[app._iid_to_index[first_iid]].name, "bad.lnk")
             app._on_heading("name")
             self.assertTrue(app._sort_desc)
+            self.assertEqual(app.tree.heading("name")["image"], str(app._arrow_down))
             first_iid = app.tree.get_children()[0]
             self.assertEqual(app.findings[app._iid_to_index[first_iid]].name, "page.url")
 

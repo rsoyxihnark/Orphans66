@@ -529,11 +529,14 @@ class LinkAndScanTests(unittest.TestCase):
         if not os.path.exists(attached):
             self.skipTest("attached shortcut not present")
         info = core.read_lnk_info(attached)
-        self.assertEqual(info.target.lower(), r"d:\google drive\clementine-dev\wushowhide hide windows update.diagcab".lower())
+        self.assertEqual(info.target.lower(), r"d:\googledrive\clementine-dev\wushowhide hide windows update.diagcab".lower())
         finding, resolved = core.inspect_lnk(attached)
         self.assertTrue(resolved)
-        self.assertIsNotNone(finding)
-        self.assertEqual(finding.reason, "Target not found")
+        if os.path.exists(info.target):
+            self.assertIsNone(finding)
+        else:
+            self.assertIsNotNone(finding)
+            self.assertEqual(finding.reason, "Target not found")
 
 
 class ConfigTests(unittest.TestCase):

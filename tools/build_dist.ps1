@@ -18,6 +18,8 @@ if ($LASTEXITCODE -ne 0) {
 $icon = Join-Path $root 'assets\orphans66.ico'
 $logo = Join-Path $root 'assets\logo-56.png'
 $empty = Join-Path $root 'assets\empty.png'
+$arrowUp = Join-Path $root 'assets\arrow-up.png'
+$arrowDown = Join-Path $root 'assets\arrow-down.png'
 $releaseDir = Join-Path $root 'release'
 $workDir = Join-Path $root 'build\pyinstaller'
 $specDir = Join-Path $root 'build'
@@ -28,6 +30,8 @@ New-Item -ItemType Directory -Force -Path $releaseDir, $workDir, $specDir | Out-
     --add-data "$logo;assets" `
     --add-data "$empty;assets" `
     --add-data "$icon;assets" `
+    --add-data "$arrowUp;assets" `
+    --add-data "$arrowDown;assets" `
     --distpath $releaseDir `
     --workpath $workDir `
     --specpath $specDir `

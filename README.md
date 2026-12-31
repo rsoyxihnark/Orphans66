@@ -14,16 +14,16 @@ Orphans66 is a cute, minimalist Windows GUI that scans your drives (or selected 
 
 ## Download
 
-- **Direct exe (v1.1.2):** <https://github.com/rsoyxihnark/Orphans66/releases/download/v1.1.2/Orphans66.exe>
+- **Direct exe (v1.1.3):** <https://github.com/rsoyxihnark/Orphans66/releases/download/v1.1.3/Orphans66.exe>
 - **Releases page:** <https://github.com/rsoyxihnark/Orphans66/releases/latest>
 - **Repository:** <https://github.com/rsoyxihnark/Orphans66>
 
 | | |
 | --- | --- |
 | File | `Orphans66.exe` (single file, portable) |
-| Size | 12,974,230 bytes (~12.4 MB) |
-| Version | 1.1.2 |
-| SHA-256 | `BC84CBC324BAFC71A2A0928119A0F997A3591A5A035494A7F8B18BF688E2C975` |
+| Size | 12,977,172 bytes (~12.4 MB) |
+| Version | 1.1.3 |
+| SHA-256 | `EDB5B28F9322A552B70695D12C8B1350F6FD506AFF2EDC53BEACE18A19DE3FBB` |
 | Requires | Windows 10/11 x64. No Python, no runtime, no extra files. |
 
 The exe is unsigned, so Windows SmartScreen may show a "Windows protected your PC" prompt on first run; use **More info → Run anyway** if you trust this repository.
@@ -79,15 +79,15 @@ Changing a chip applies to the next scan; the status bar tells you when to resca
 
 Double-click **`Orphans66.exe`** anywhere — USB stick, Desktop, a scratch folder. It needs no companion files.
 
-- **Titlebar:** shows the app version — `Orphans66 v1.1.2 — a state-run orphanage for broken shortcuts`.
+- **Titlebar:** shows the app version — `Orphans66 v1.1.3 — a state-run orphanage for broken shortcuts`.
 - **LOOK IN:** check/uncheck detected fixed drives, or **+ Add folder…**. Nested/duplicate roots collapse automatically.
 - **ALSO IGNORE:** `Ignore cross-drive`, `Ignore shortcut mirror saved state`, `Ignore internal Windows links` (all ON each launch).
 - **Scan for orphans** (**F5**): live results stream in; **Stop scanning** (**Esc** / **F5**) keeps partial results. **Ctrl+F** focuses the filter.
 - **Stats cards:** Orphans found · Files sniffed · Shortcuts sniffed · Unreadable skipped.
-- **Default order:** **Location ↓ (Z → A)**, then name Z → A inside the same folder. Click headings to re-sort; click again to reverse.
+- **Default order:** **Location ▼ (Z → A)**, then name Z → A inside the same folder. Click headings to re-sort; click again to reverse. The active heading carries a solid 17×10 px triangle (▼ descending, ▲ ascending) right after its label.
 - **Rows:** compact 9 pt text, 28 px row height.
 - **Details strip:** select a row for path, target and reason. **Open folder** (also double-click / right-click), **Copy path**, **Copy target**.
-  - *Open folder* calls `C:\Windows\explorer.exe /select,"<full path>"` — only the path is quoted, so paths with spaces, `@` or parentheses are selected in their real folder instead of falling back to Documents.
+  - *Open folder* uses the Windows shell (`SHOpenFolderAndSelectItems`), so Explorer selects the file and scrolls it into view with focus. If the shell API refuses (e.g. an unusual elevation setup), it falls back to `C:\Windows\explorer.exe /select,"<full path>"` — only the path is quoted, so paths with spaces, `@` or parentheses stay in their real folder instead of falling back to Documents.
 - **Export CSV:** explicit user action; saves Kind, Name, Folder, Target, Reason, Path. Nothing is exported automatically.
 - The status bar reports orphans, files, skipped, unchecked, and ignored counts.
 
@@ -106,29 +106,18 @@ Orphans66.exe --scan C:/ --scan D:/ --json full.json --csv full.csv
 
 ---
 
-## Verified (v1.1.2, 2026-12-30)
+## Verified (v1.1.3, 2026-12-31)
 
-- **Tests:** `35/35` pass — 29 core tests + 6 withdrawn-window UI flow tests.
-- **`.lnk` parser vs Windows `WScript.Shell`:** `94/94` real shortcut targets matched.
-- **Titlebar:** `Orphans66 v1.1.2 — a state-run orphanage for broken shortcuts`, verified both in the UI test and in the real window of the packaged exe on a hidden desktop.
-- **Single-file exe copied alone to an isolated Temp folder, full `C:\` + `D:\` scan (non-elevated, all rules ON):**
-  - **11 orphans** (all missing-target shortcuts) in **241,468 files** across 32,239 folders in **3.66 s**.
-  - 315 shortcuts checked, 363 reference files checked, 62 links checked.
-  - 113 places skipped (access), 33 shell-only shortcuts unchecked, **33 ignored** (1 mirror folder + 2 internal Windows folders + 30 cross-drive candidates).
-  - Attached repro `D:\+ Repository\wushowhide hide windows update.diagcab.lnk` still found (`Target not found` — same `D:` drive).
-  - **0** findings inside/targeting the shortcut mirror saved state; **0** findings inside `WinSxS` / `Containers`; **0** cross-drive findings.
-- **Direct single-file exe scans:**
-  - shortcut mirror folder → **0 orphans, 0 files, 1 ignored**;
-  - `C:\Windows\WinSxS` → **0 orphans, 0 files, 1 ignored**;
-  - `C:\ProgramData\Microsoft\Windows\Containers` → **0 orphans, 0 files, 1 ignored**.
-- **Progress vs previous builds:**
-  - v1.1.1 verified run: 10 orphans / 242,825 files / 3.34 s — v1.1.2 differs only by the versioned titlebar; the small count delta is normal machine drift between scans.
-  - v1.1.0 (no internal-Windows rule): 32 orphans / 411,489 files / 16.98 s — 22 of those orphans and ~168k files were Windows-internal (WinSxS).
-  - v1.0 baseline (rules off): 135 orphans / 406,541 files / 22.98 s.
-- **Portability:** copied only `Orphans66.exe` to a clean isolated folder; CLI scans and GUI launch worked with no `app\` folder and no Python dependency.
-- **No trace after exit:** no `%APPDATA%\Orphans66`, no new `_MEI*` temp leftovers, no files created next to the exe besides explicit outputs; no registry or log writes in code.
-- **GUI:** hidden-desktop launch of the single-file exe showed the main window with `v1.1.2` in its title and exited 0 after `WM_CLOSE`.
-- **Default order & rows:** `Location ↓`, 28 px row height, 9 pt tree font; verified in UI tests and hidden-desktop screenshots.
+- **Tests:** `36/36` pass — 29 core tests + 7 withdrawn-window UI flow tests.
+- **Sort arrow:** headings use pixel-sized triangle images (`assets/arrow-up.png`, `assets/arrow-down.png`, 17×10 px including the 4 px gap) placed right after the 8 pt heading text via a custom Treeview heading layout. UI tests assert the image swaps with sort direction and clears from inactive columns; hidden-desktop captures of the source app and the packaged exe confirm the bundled arrows render.
+- **Open folder:** `reveal_in_explorer()` calls `SHOpenFolderAndSelectItems` (COM init/uninit, UTF-16 PIDL, `ILFree`) so Explorer selects, focuses and scrolls the file into view; on failure it falls back to the quoted `explorer.exe /select,"<path>"` command. UI tests cover the shell call sequence, COM balancing (S_OK / S_FALSE / RPC_E_CHANGED_MODE), PIDL cleanup on failure, and fallback quoting. The visible Explorer window itself was not clicked during automated verification, to keep the desktop untouched.
+- **Titlebar:** `Orphans66 v1.1.3 — a state-run orphanage for broken shortcuts`, verified in the UI test and in the packaged exe window on a hidden desktop.
+- **Packaged exe (PyInstaller 6.22.3):** 12,977,172 bytes (SHA-256 above), copied alone to an isolated Temp folder:
+  - GUI launched on a hidden desktop with title `v1.1.3`, PrintWindow capture succeeded, exited 0 after `WM_CLOSE`; no `_MEI*` leftovers in its temp dir and no files beside the exe.
+  - CLI `--scan "<tests dir>" --json ... --csv ...` returned 0; JSON reported `"version": "1.1.3"` and CSV was written.
+- **Preview:** `docs/preview.png` regenerated from a hidden-desktop capture of the real app (sample findings, v1.1.3 titlebar, larger arrow).
+- **Live fixture:** the attached `wushowhide hide windows update.diagcab.lnk` was re-pointed externally to `D:\GoogleDrive\Clementine-Dev\...` (its target exists now); its test accepts both states — flagged when missing, ignored when present.
+- **Unchanged scanner/core checks from v1.1.2:** 94/94 `.lnk` parser agreement vs `WScript.Shell`; full `C:\` + `D:\` scan 11 orphans / 241,468 files / 3.66 s; zero findings inside or targeting the mirror/WinSxS/Containers; zero cross-drive findings.
 - **Temp hygiene:** all temporary scripts/test fixtures created during development were removed; source tree has no `__pycache__` / `.pyc`.
 
 ---
@@ -149,10 +138,10 @@ Orphans66/
 ├─ Orphans66.pyw              # app entry point
 ├─ README.md
 ├─ .gitignore                 # excludes build/, release/, dist/, caches
-├─ assets/                    # logo, icon, empty-state illustration
+├─ assets/                    # logo, icon, empty-state illustration, sort arrows
 ├─ docs/preview.png           # UI preview used above
 ├─ orphans66/
-│  ├─ __init__.py             # name, tagline, version 1.1.2
+│  ├─ __init__.py             # name, tagline, version 1.1.3
 │  ├─ __main__.py             # python -m orphans66
 │  ├─ app.py                  # GUI/CLI entry routing
 │  ├─ config.py               # in-memory default rules only (no disk I/O)
@@ -160,7 +149,7 @@ Orphans66/
 │  └─ ui.py                   # Tkinter GUI
 ├─ tests/
 │  ├─ test_core.py            # 29 core tests
-│  └─ test_ui.py              # 6 withdrawn-window flow tests
+│  └─ test_ui.py              # 7 withdrawn-window flow tests
 └─ tools/
    ├─ make_assets.py          # regenerates assets/* (needs Pillow)
    └─ build_dist.ps1          # builds release/Orphans66.exe with PyInstaller
@@ -188,7 +177,7 @@ $env:PYTHONDONTWRITEBYTECODE = '1'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\build_dist.ps1
 ```
 
-The build script prints the final size and SHA-256. PyInstaller `6.22.3` built the v1.1.2 exe above.
+The build script prints the final size and SHA-256. PyInstaller `6.22.3` built the v1.1.3 exe above.
 
 ### Notes / limits
 
