@@ -73,9 +73,44 @@ def _dummy_block() -> bytes:
     return struct.pack("<II", 0x10, 0xA0000009) + b"\x00" * 8
 
 
+def _idlist_item(payload: bytes) -> bytes:
+    return struct.pack("<H", len(payload) + 2) + payload
+
+
+def _idlist_root_mycomputer() -> bytes:
+    return _idlist_item(b"\x1f\x50" + bytes.fromhex("e04fd020ea3a6910a2d808002b30309d"))
+
+
+def _idlist_drive(name: str) -> bytes:
+    raw = b"\x2f" + name.encode("ascii") + b"\x00"
+    if len(raw) % 2:
+        raw += b"\x00"
+    return _idlist_item(raw)
+
+
+def _idlist_entry(name: str, item_type: int = 0x31, short_name: str | None = None) -> bytes:
+    ansi = short_name if short_name is not None else name
+    payload = struct.pack("<B", item_type) + b"\x00" * 11 + ansi.encode("mbcs") + b"\x00"
+    if len(payload) % 2:
+        payload += b"\x00"
+    uni = name.encode("utf-16-le") + b"\x00\x00"
+    ext_size = 0x2E + len(uni)
+    ext = bytearray(0x2E)
+    struct.pack_into("<HH", ext, 0, ext_size, 9)
+    struct.pack_into("<I", ext, 4, 0xBEEF0004)
+    struct.pack_into("<I", ext, 0x10, 0x2E)
+    payload += bytes(ext) + uni
+    return _idlist_item(payload)
+
+
+def _make_idlist(*items: bytes) -> bytes:
+    return b"".join(items) + b"\x00\x00"
+
+
 def build_lnk(
     flags: int = 0,
     *,
+    idlist: bytes = b"",
     linkinfo: bytes = b"",
     strings: tuple[str, ...] = (),
     extra_blocks: bytes = b"",
@@ -84,6 +119,8 @@ def build_lnk(
 ) -> bytes:
     out = struct.pack("<I", 0x4C) + core.LNK_CLSID + struct.pack("<I", flags)
     out += b"\x00" * (0x4C - 4 - 16 - 4)
+    if flags & core.HAS_LINK_TARGET_IDLIST:
+        out += struct.pack("<H", len(idlist)) + idlist
     if flags & core.HAS_LINK_INFO:
         out += linkinfo
     if strings:
@@ -155,6 +192,96 @@ class LnkParserTests(unittest.TestCase):
         info = core.parse_lnk_bytes(build_lnk(flags, strings=("..\\target.txt",)))
         self.assertEqual(info.target_kind, "relative")
         self.assertEqual(info.target, "..\\target.txt")
+
+    def test_idlist_filesystem_target_wins_over_stale_relative_path(self):
+        idlist = _make_idlist(
+            _idlist_root_mycomputer(),
+            _idlist_drive("C:\\"),
+            _idlist_entry("Windows", 0x31),
+            _idlist_entry("system32", 0x31),
+            _idlist_entry("control.exe", 0x32),
+        )
+        flags = (
+            core.HAS_LINK_TARGET_IDLIST | core.HAS_RELATIVE_PATH | core.HAS_WORKING_DIR
+            | core.IS_UNICODE
+        )
+        blob = build_lnk(
+            flags,
+            idlist=idlist,
+            strings=("..\\..\\..\\system32\\control.exe", "C:\\Windows\\system32"),
+        )
+        info = core.parse_lnk_bytes(blob)
+        self.assertEqual(info.idlist_target, r"C:\Windows\system32\control.exe")
+        self.assertEqual(info.target_kind, "idlist")
+        self.assertEqual(info.target, r"C:\Windows\system32\control.exe")
+        self.assertEqual(info.relative_path, r"..\..\..\system32\control.exe")
+        self.assertEqual(info.working_dir, r"C:\Windows\system32")
+        self.assertEqual(
+            core._resolve_lnk_target(
+                info,
+                r"D:\GoogleDrive\Clementine-Dev\MOD - AtlasDesktop\3. General Configuration\File Sharing\Sharing Settings.lnk",
+            ),
+            r"C:\Windows\system32\control.exe",
+        )
+
+    def test_idlist_unicode_long_names_from_extension_block(self):
+        idlist = _make_idlist(
+            _idlist_root_mycomputer(),
+            _idlist_drive("C:\\"),
+            _idlist_entry("Program Files (x86)", 0x31, short_name="PROGRA~2"),
+            _idlist_entry("My Ünïcode App.exe", 0x32, short_name="MYUNIC~1.EXE"),
+        )
+        info = core.parse_lnk_bytes(build_lnk(core.HAS_LINK_TARGET_IDLIST, idlist=idlist))
+        self.assertEqual(info.target_kind, "idlist")
+        self.assertEqual(info.target, "C:\\Program Files (x86)\\My Ünïcode App.exe")
+
+    def test_idlist_wins_over_linkinfo_env_and_relative(self):
+        idlist = _make_idlist(
+            _idlist_root_mycomputer(),
+            _idlist_drive("C:\\"),
+            _idlist_entry("Windows", 0x31),
+            _idlist_entry("system32", 0x31),
+            _idlist_entry("control.exe", 0x32),
+        )
+        flags = (
+            core.HAS_LINK_TARGET_IDLIST | core.HAS_LINK_INFO | core.HAS_EXP_STRING
+            | core.HAS_RELATIVE_PATH | core.IS_UNICODE
+        )
+        blob = build_lnk(
+            flags,
+            idlist=idlist,
+            linkinfo=_make_linkinfo(local_base=r"C:\Other Folder\other.exe"),
+            strings=("..\\other.exe",),
+            extra_blocks=_env_block(r"%SystemRoot%\System32\notepad.exe"),
+        )
+        info = core.parse_lnk_bytes(blob)
+        self.assertEqual(info.target_kind, "idlist")
+        self.assertEqual(info.target, r"C:\Windows\system32\control.exe")
+        self.assertEqual(info.linkinfo_target, r"C:\Other Folder\other.exe")
+        self.assertEqual(info.env_target, r"%SystemRoot%\System32\notepad.exe")
+
+    def test_virtual_or_malformed_idlist_falls_back(self):
+        virtual = _make_idlist(_idlist_root_mycomputer(), _idlist_item(b"\x74" + b"\x00" * 20))
+        flags = core.HAS_LINK_TARGET_IDLIST | core.HAS_RELATIVE_PATH | core.IS_UNICODE
+        info = core.parse_lnk_bytes(build_lnk(flags, idlist=virtual, strings=("..\\target.txt",)))
+        self.assertEqual(info.idlist_target, "")
+        self.assertEqual(info.target_kind, "relative")
+        self.assertEqual(info.target, r"..\target.txt")
+
+        shell_only = _make_idlist(_idlist_root_mycomputer())
+        info = core.parse_lnk_bytes(build_lnk(core.HAS_LINK_TARGET_IDLIST, idlist=shell_only))
+        self.assertEqual(info.target, "")
+
+        malformed = b"\x20\x00\x1f\x00"  # item claims 32 bytes but IDList ends early
+        info = core.parse_lnk_bytes(
+            build_lnk(
+                core.HAS_LINK_TARGET_IDLIST | core.HAS_RELATIVE_PATH | core.IS_UNICODE,
+                idlist=malformed,
+                strings=("target.txt",),
+            )
+        )
+        self.assertEqual(info.idlist_target, "")
+        self.assertEqual(info.target, "target.txt")
 
     def test_shell_only_shortcut_is_unresolved_not_broken(self):
         blob = build_lnk(core.IS_UNICODE | core.HAS_NAME, strings=("Shell thing",))
@@ -298,6 +425,24 @@ class LinkAndScanTests(unittest.TestCase):
         self.assertEqual(finding.target, missing)
         self.assertEqual(finding.reason, "Target not found")
         self.assertEqual(result.stats.shortcuts_checked, 2)
+
+    def test_scan_uses_idlist_target_over_stale_relative_path(self):
+        idlist = _make_idlist(
+            _idlist_root_mycomputer(),
+            _idlist_drive("C:\\"),
+            _idlist_entry("Windows", 0x31),
+            _idlist_entry("system32", 0x31),
+            _idlist_entry("control.exe", 0x32),
+        )
+        flags = core.HAS_LINK_TARGET_IDLIST | core.HAS_RELATIVE_PATH | core.IS_UNICODE
+        sharing = self.fixture.write(
+            "Sharing Settings.lnk",
+            build_lnk(flags, idlist=idlist, strings=("..\\..\\..\\system32\\control.exe",)),
+        )
+        result = core.scan_roots([self.fixture.path])
+        self.assertEqual(result.findings, [])
+        self.assertNotIn(sharing, [f.path for f in result.findings])
+        self.assertEqual(result.stats.shortcuts_checked, 1)
 
     def test_broken_junction_and_symlink(self):
         target = os.path.join(self.fixture.path, "junction-target")

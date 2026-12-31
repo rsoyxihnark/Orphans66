@@ -14,9 +14,9 @@ What gets checked
   are virtual and intentionally ignored.
 * Symbolic links and directory junctions whose destination is missing.
 
-Network targets (``\\\\server\\share`` or mapped network drives) and shell-only
-shortcuts (UAC/IDList-only entries with no filesystem path) are left unchecked
-instead of being guessed at.
+Network targets (``\\\\server\\share`` or mapped network drives) and virtual
+shell-only shortcuts (Control Panel, UWP apps, or IDLists with no filesystem
+path) are left unchecked instead of being guessed at.
 """
 
 from __future__ import annotations
@@ -141,9 +141,10 @@ class CorruptShortcut(ValueError):
 @dataclass
 class ShortcutInfo:
     target: str = ""
-    target_kind: str = ""  # env | local | network | relative
+    target_kind: str = ""  # idlist | env | local | network | relative
     env_target: str = ""
     linkinfo_target: str = ""
+    idlist_target: str = ""
     relative_path: str = ""
     working_dir: str = ""
     arguments: str = ""
@@ -417,6 +418,100 @@ def _parse_string_data(data: bytes, pos: int, flags: int) -> tuple[dict[str, str
     return out, pos
 
 
+def _idlist_ext_name(item: bytes, ext: int) -> str:
+    """Unicode name from a BEEF0004 file-entry extension block, or ''."""
+
+    size = _u16(item, ext)
+    if _u32(item, ext + 4) != 0xBEEF0004 or size < 0x14 or ext + size > len(item):
+        return ""
+    name_off = _u32(item, ext + 0x10)
+    if name_off < 0x14 or name_off >= size:
+        return ""
+    raw = item[ext + name_off:ext + size]
+    end = 0
+    while end + 1 < len(raw) and raw[end:end + 2] != b"\x00\x00":
+        end += 2
+    return raw[:end].decode("utf-16-le", errors="replace")
+
+
+def _idlist_file_name(item: bytes) -> str:
+    """Long name from a 0x31/0x32 file-entry shell item, or ''."""
+
+    if len(item) < 15:
+        return ""
+    nul = item.find(b"\x00", 14)
+    if nul < 0:
+        return ""
+    ansi = item[14:nul].decode("mbcs", errors="replace")
+    pos = (nul + 2) & ~1  # extension blocks start at the next even offset
+    while pos + 8 <= len(item):
+        size = _u16(item, pos)
+        if size < 8 or pos + size > len(item):
+            break
+        name = _idlist_ext_name(item, pos)
+        if name:
+            return name
+        pos += size
+    return ansi
+
+
+def _parse_idlist_path(data: bytes) -> str:
+    """Extract a plain filesystem path from a LinkTargetIDList, or ''.
+
+    Handles the common Explorer layout: My Computer root (0x1F), drive (0x2F),
+    then file-entry items (0x31 folder / 0x32 file). Shell-only or virtual
+    IDLists (Control Panel, UWP apps, libraries, ...) return ''.
+    """
+
+    items: list[bytes] = []
+    pos = 0
+    terminated = False
+    while pos + 2 <= len(data):
+        size = _u16(data, pos)
+        if size == 0:
+            terminated = True
+            break
+        if size < 2 or pos + size > len(data):
+            return ""
+        items.append(data[pos:pos + size])
+        pos += size
+    if not items or not terminated:
+        return ""
+    drive = ""
+    parts: list[str] = []
+    for item in items:
+        if len(item) < 3:
+            return ""
+        item_type = item[2]
+        if item_type == 0x1F:
+            continue
+        if item_type == 0x2F:
+            raw = item[3:]
+            end = raw.find(b"\x00")
+            if end < 0:
+                end = len(raw)
+            try:
+                name = raw[:end].decode("ascii")
+            except UnicodeDecodeError:
+                return ""
+            if len(name) < 3 or name[1] != ":" or name[2] not in "\\/" or not name[0].isalpha():
+                return ""
+            drive = name
+            parts = []
+        elif item_type in (0x31, 0x32):
+            name = _idlist_file_name(item)
+            if not name:
+                return ""
+            parts.append(name)
+        else:
+            return ""
+    if not drive:
+        return ""
+    if not parts:
+        return drive
+    return drive.rstrip("\\/") + "\\" + "\\".join(parts)
+
+
 def _parse_extra_blocks(data: bytes, pos: int) -> dict[str, str]:
     """Scan ExtraData blocks for the EnvironmentVariableDataBlock."""
 
@@ -462,6 +557,7 @@ def parse_lnk_bytes(data: bytes) -> ShortcutInfo:
         pos += 2
         if pos + idlist_size > len(data):
             raise CorruptShortcut("truncated IDList")
+        info.idlist_target = _parse_idlist_path(data[pos:pos + idlist_size])
         pos += idlist_size
 
     if flags & HAS_LINK_INFO:
@@ -481,7 +577,10 @@ def parse_lnk_bytes(data: bytes) -> ShortcutInfo:
 
     extra = _parse_extra_blocks(data, pos)
     info.env_target = extra.get("env_target", "")
-    if info.env_target and (flags & HAS_EXP_STRING):
+    if info.idlist_target:
+        info.target_kind = "idlist"
+        info.target = info.idlist_target
+    elif info.env_target and (flags & HAS_EXP_STRING):
         info.target_kind = "env"
         info.target = info.env_target
     elif info.linkinfo_target:

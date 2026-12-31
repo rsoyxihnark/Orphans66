@@ -76,7 +76,7 @@ class UiFlowTests(unittest.TestCase):
             self.root.title(),
             f"Orphans66 v{__version__} — a state-run orphanage for broken shortcuts",
         )
-        self.assertIn("v1.1.3", self.root.title())
+        self.assertIn("v1.1.4", self.root.title())
 
         # New home-page defaults
         self.assertEqual(app._sort_key, "folder")
